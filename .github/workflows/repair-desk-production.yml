@@ -105,6 +105,14 @@ jobs:
           [ -n "$ok" ] || { echo "::error::The server did not answer /health"; flyctl logs -a "$APP" --no-tail | tail -40; exit 1; }
           logs=$(flyctl logs -a "$APP" --no-tail | tail -200)
           echo "$logs" | grep -q "backup on: replicating" || { echo "::error::Server is up but the backup didn't start. Recent logs:"; echo "$logs" | tail -40; exit 1; }
+          # That log line only means Litestream was started. Prove a copy really
+          # reached the bucket by restoring it to a scratch file.
+          ok=""
+          for i in 1 2 3 4 5; do
+            timeout 90 flyctl ssh console -a "$APP" -u node -C "sh -c 'rm -f /tmp/check.sqlite && litestream restore -config /app/litestream.yml -o /tmp/check.sqlite /data/repair-desk.sqlite && test -s /tmp/check.sqlite && rm /tmp/check.sqlite'" && ok=1 && break
+            sleep 10
+          done
+          [ -n "$ok" ] || { echo "::error::Server is up but no backup could be restored from the bucket."; flyctl logs -a "$APP" --no-tail | tail -40; exit 1; }
           echo "Production is up and backing up."
           # The nightly-copy route must refuse a wrong key.
           code=$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Export-Key: wrong' "https://$APP.fly.dev/export/repairs.csv")
