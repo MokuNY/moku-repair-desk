@@ -5,6 +5,9 @@ FROM litestream/litestream:0.5.9 AS litestream
 
 FROM node:22-slim
 COPY --from=litestream /usr/local/bin/litestream /usr/local/bin/litestream
+# node:22-slim ships without root certificates; Litestream needs them for HTTPS
+# to the backup bucket.
+COPY --from=litestream /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 WORKDIR /app
 COPY package.json litestream.yml ./
 COPY src ./src
