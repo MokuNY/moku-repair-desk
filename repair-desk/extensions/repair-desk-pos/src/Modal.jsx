@@ -17,7 +17,7 @@ export default async () => {
 
 function pinnedStaffId() {
   const s = shopify.session;
-  return s?.staffMember?.value?.id ?? s?.currentSession?.staffMemberId ?? s?.currentSession?.userId ?? '';
+  return s?.staffMember?.value?.id ?? s?.currentSession?.userId ?? '';
 }
 
 async function api(path, body) {
@@ -448,11 +448,17 @@ function Ticket({ job, go, me }) {
       const props = { 'Repair job': t.jobNumber };
       if (me.dingRepairVariantId) {
         // Live store: the Ding Repair product, as the shop rings it up today.
-        await shopify.cart.addLineItem(Number(me.dingRepairVariantId), 1, { properties: props });
+        const uuid = await shopify.cart.addLineItem(Number(me.dingRepairVariantId), 1, { properties: props });
+        if (!uuid) return setError(`${t.jobNumber} was not added to the cart.`); // staff dismissed the oversell warning
         toast(`Added ${t.jobNumber}. Set the price to ${money(price)} in the cart.`);
       } else {
         const uuid = await shopify.cart.addCustomSale({ title: `Ding repair ${t.jobNumber}`, quantity: 1, price: (price / 100).toFixed(2), taxable: true });
-        if (uuid) await shopify.cart.addLineItemProperties(uuid, props);
+        try {
+          if (uuid) await shopify.cart.addLineItemProperties(uuid, props);
+        } catch {
+          // The line is already in the cart, so say what to fix instead of "couldn't add".
+          return setError(`${t.jobNumber} is in the cart, but its job number may be missing. Remove that line and add it again.`);
+        }
         toast(`Added ${t.jobNumber} · ${money(price)} to the cart`);
       }
     } catch (e) {
